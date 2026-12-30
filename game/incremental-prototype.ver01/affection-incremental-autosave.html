@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>호감도 인크리멘탈 (자동 저장판)</title>
+<meta name="claude:search" content="캐릭터를 영입해 호감도를 모으는 인크리멘탈(방치형) 게임의 자동 저장 버전입니다. 10초마다 브라우저에 저장하고, 자리를 비운 사이의 진행(오프라인 진행)과 저장 코드 내보내기/불러오기, 일시정지를 지원합니다. Cookie Clicker 같은 방치형 게임과 비슷합니다.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fdf6f8;--card:#fff;--text:#3a2a33;--sub:#8a7480;--accent:#e0577f;--line:#f0dbe3;--dis:#e9dfe3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1519;--card:#271d23;--text:#f3e6ec;--sub:#a38f99;--accent:#f06b93;--line:#3a2c34;--dis:#34292f}}
+:root[data-theme="dark"]{--bg:#1c1519;--card:#271d23;--text:#f3e6ec;--sub:#a38f99;--accent:#f06b93;--line:#3a2c34;--dis:#34292f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+.top{text-align:center;padding:8px 0 14px}
+.big{font-size:40px;font-weight:700;color:var(--accent)}
+.sub{color:var(--sub);font-size:14px}
+button{font:inherit;color:inherit;cursor:pointer}
+.talk{display:block;width:100%;padding:18px;margin:6px 0 18px;border:0;border-radius:16px;background:var(--accent);color:#fff;font-size:20px;font-weight:700}
+.talk:active{transform:scale(.98)}
+h2{font-size:15px;margin:18px 0 8px;color:var(--sub)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:12px;align-items:center}
+.av{flex:0 0 52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:var(--line)}
+.info{flex:1;min-width:0}
+.name{font-weight:700}
+.tag{font-size:12px;color:var(--accent);margin-left:6px}
+.btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.buy{flex:1;min-width:90px;padding:9px 6px;border:1px solid var(--accent);border-radius:10px;background:transparent;font-size:13px}
+.buy:disabled{border-color:var(--dis);color:var(--sub);cursor:not-allowed}
+.buy:not(:disabled){background:var(--accent);color:#fff}
+.sv{background:transparent!important;color:var(--text)!important}
+.lock{font-size:12px;color:var(--sub);margin-top:6px}
+textarea{width:100%;height:70px;margin-top:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font-size:12px;padding:8px;resize:vertical}
+.note{text-align:center;font-size:13px;color:var(--accent);min-height:18px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="sub">보유 호감도</div>
+    <div class="big" id="pts">0</div>
+    <div class="sub">초당 <span id="ps">0</span> · 클릭당 <span id="cp">1</span></div>
+  </div>
+  <div class="note" id="note"></div>
+  <button class="talk" id="talk">💬 대화하기</button>
+  <h2>대화 강화</h2>
+  <div class="card"><div class="row"><div class="info"><div class="name">말솜씨 <span class="tag" id="clvl"></span></div><div class="sub">클릭당 호감도 2배</div></div></div>
+    <div class="btns"><button class="buy" id="cbuy"></button></div></div>
+  <h2>캐릭터</h2>
+  <div id="list"></div>
+  <h2>저장</h2>
+  <div class="card">
+    <div class="sub" id="status">-</div>
+    <div class="btns">
+      <button class="buy sv" id="bSave">지금 저장</button>
+      <button class="buy sv" id="bPause">⏸ 일시정지</button>
+    </div>
+    <div class="btns">
+      <button class="buy sv" id="bExp">저장 코드 내보내기</button>
+      <button class="buy sv" id="bImp">코드 불러오기</button>
+      <button class="buy sv" id="bReset">초기화</button>
+    </div>
+    <textarea id="code" placeholder="내보내기를 누르면 저장 코드가 여기에 표시됩니다. 불러오려면 코드를 붙여넣고 불러오기를 누르세요."></textarea>
+  </div>
+</div>
+<script>
+var CH=[{n:"미나",e:"🌸",b:15,r:1},{n:"세라",e:"🌙",b:100,r:8},{n:"하루",e:"☀️",b:1100,r:47},{n:"유키",e:"❄️",b:12000,r:260},{n:"리아",e:"🔥",b:130000,r:1400}];
+var STAGES=[[50,"특별"],[25,"호감"],[10,"친근"],[1,"만남"]];
+var MAXT=5,G=1.15,KEY="affection-inc-save-v1",AUTOSAVE=10000,OFF_CAP=28800,OFF_EFF=0.5;
+function fresh(){return {pts:0,clk:0,own:CH.map(function(){return 0}),tier:CH.map(function(){return 0}),paused:false}}
+var S=fresh(),lastSave=0,noteT=0;
+function fmt(n){if(n<1000)return n<10&&n%1?n.toFixed(1):Math.floor(n).toString();var u=["K","M","B","T","Qa"],i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++}return n.toFixed(n<10?2:1)+u[i]}
+function cost(i){return Math.ceil(CH[i].b*Math.pow(G,S.own[i]))}
+function ucost(i){return CH[i].b*10*Math.pow(4,S.tier[i])}
+function need(i){return 5*(S.tier[i]+1)}
+function rate(i){return CH[i].r*S.own[i]*Math.pow(2,S.tier[i])}
+function total(){var t=0;for(var i=0;i<CH.length;i++)t+=rate(i);return t}
+function click(){return Math.pow(2,S.clk)}
+function ccost(){return 50*Math.pow(5,S.clk)}
+function stage(o){for(var k=0;k<STAGES.length;k++)if(o>=STAGES[k][0])return STAGES[k][1];return "미만남"}
+function nextLock(o){for(var k=STAGES.length-1;k>=0;k--)if(o<STAGES[k][0])return STAGES[k][0];return null}
+function $(id){return document.getElementById(id)}
+function note(t){$("note").textContent=t;clearTimeout(noteT);noteT=setTimeout(function(){$("note").textContent=""},5000)}
+
+/* ---------- 저장 ---------- */
+function snap(){return {v:1,t:Date.now(),pts:S.pts,clk:S.clk,own:S.own,tier:S.tier}}
+function isNum(x){return typeof x==="number"&&isFinite(x)&&x>=0}
+function okArr(a,max){return Array.isArray(a)&&a.length===CH.length&&a.every(function(x){return isNum(x)&&Math.floor(x)===x&&(max===undefined||x<=max)})}
+function apply(o){
+  if(!o||o.v!==1||!isNum(o.pts)||!isNum(o.clk)||Math.floor(o.clk)!==o.clk||!okArr(o.own)||!okArr(o.tier,MAXT))return false;
+  S.pts=o.pts;S.clk=o.clk;S.own=o.own.slice();S.tier=o.tier.slice();return true;
+}
+function save(quiet){
+  try{localStorage.setItem(KEY,JSON.stringify(snap()));lastSave=Date.now();if(!quiet)note("저장했습니다");return true}
+  catch(e){note("저장 실패: 이 환경에서는 브라우저 저장소를 쓸 수 없습니다");return false}
+}
+function load(){
+  try{
+    var raw=localStorage.getItem(KEY);if(!raw)return;
+    var o=JSON.parse(raw);
+    if(!apply(o)){note("저장 데이터가 올바르지 않아 새로 시작합니다");return}
+    lastSave=Date.now();
+    var gap=(Date.now()-o.t)/1000;
+    if(gap>5){var g=total()*Math.min(gap,OFF_CAP)*OFF_EFF;S.pts+=g;note("자리를 비운 사이 호감도 +"+fmt(g)+" (효율 "+OFF_EFF*100+"%)")}
+    else note("불러왔습니다");
+  }catch(e){note("저장 데이터를 읽지 못해 새로 시작합니다")}
+}
+
+/* ---------- UI ---------- */
+var list=$("list"),els=[];
+CH.forEach(function(c,i){
+  var d=document.createElement("div");d.className="card";
+  d.innerHTML='<div class="row"><div class="av">'+c.e+'</div><div class="info"><div class="name">'+c.n+'<span class="tag"></span></div><div class="sub"></div><div class="lock"></div></div></div><div class="btns"><button class="buy b1"></button><button class="buy b2"></button></div>';
+  list.appendChild(d);
+  var q=function(s){return d.querySelector(s)};
+  q(".b1").onclick=function(){var p=cost(i);if(S.pts>=p){S.pts-=p;S.own[i]++;draw()}};
+  q(".b2").onclick=function(){var p=ucost(i);if(S.tier[i]<MAXT&&S.own[i]>=need(i)&&S.pts>=p){S.pts-=p;S.tier[i]++;draw()}};
+  els.push({tag:q(".tag"),sub:q(".sub"),lock:q(".lock"),b1:q(".b1"),b2:q(".b2")});
+});
+$("talk").onclick=function(){if(S.paused)return;S.pts+=click();draw()};
+$("cbuy").onclick=function(){var p=ccost();if(S.pts>=p){S.pts-=p;S.clk++;draw()}};
+$("bSave").onclick=function(){save()};
+$("bPause").onclick=function(){S.paused=!S.paused;$("bPause").textContent=S.paused?"▶ 재개":"⏸ 일시정지";if(S.paused)save(true);note(S.paused?"일시정지: 호감도가 오르지 않습니다":"재개했습니다");last=Date.now()};
+$("bExp").onclick=function(){
+  var t=btoa(JSON.stringify(snap())),ta=$("code");ta.value=t;ta.focus();ta.select();
+  var ok=false;try{ok=document.execCommand("copy")}catch(e){}
+  note(ok?"저장 코드를 복사했습니다":"코드를 선택했습니다. 직접 복사해 보관하세요");
+};
+$("bImp").onclick=function(){
+  try{var o=JSON.parse(atob($("code").value.trim()));
+    if(apply(o)){save(true);note("코드를 불러왔습니다");draw()}else note("올바르지 않은 저장 코드입니다")}
+  catch(e){note("올바르지 않은 저장 코드입니다")}
+};
+var rs=0,rsT=0;
+$("bReset").onclick=function(){
+  if(!rs){rs=1;$("bReset").textContent="정말 초기화? (한 번 더)";rsT=setTimeout(function(){rs=0;$("bReset").textContent="초기화"},3000);return}
+  clearTimeout(rsT);rs=0;$("bReset").textContent="초기화";
+  var p=S.paused;S=fresh();S.paused=p;try{localStorage.removeItem(KEY)}catch(e){}
+  note("초기화했습니다");draw();
+};
+function draw(){
+  $("pts").textContent=fmt(S.pts);
+  $("ps").textContent=fmt(total());
+  $("cp").textContent=fmt(click());
+  $("clvl").textContent="Lv."+S.clk;
+  var cb=$("cbuy");cb.textContent="강화 · "+fmt(ccost());cb.disabled=S.pts<ccost();
+  CH.forEach(function(c,i){
+    var e=els[i],o=S.own[i];
+    e.tag.textContent=o?stage(o):"";
+    e.sub.textContent="보유 "+o+" · 초당 "+fmt(rate(i));
+    var nl=nextLock(o);
+    e.lock.textContent=nl?"🔒 다음 이벤트 슬롯: 보유 "+nl+" 필요":"✨ 이벤트 슬롯 모두 해금";
+    e.b1.textContent="영입/동행 · "+fmt(cost(i));e.b1.disabled=S.pts<cost(i);
+    if(S.tier[i]>=MAXT){e.b2.textContent="선물 최대";e.b2.disabled=true}
+    else{var ok=o>=need(i);e.b2.textContent=ok?"선물 x2 · "+fmt(ucost(i)):"선물 (보유 "+need(i)+" 필요)";e.b2.disabled=!ok||S.pts<ucost(i)}
+  });
+}
+function status(){
+  $("status").textContent=lastSave?"마지막 저장 "+Math.floor((Date.now()-lastSave)/1000)+"초 전 · "+AUTOSAVE/1000+"초마다 자동 저장":"아직 저장 안 됨 · "+AUTOSAVE/1000+"초마다 자동 저장";
+}
+
+/* ---------- 루프 ---------- */
+var last=Date.now();
+setInterval(function(){
+  var n=Date.now(),dt=(n-last)/1000;last=n;
+  if(!S.paused){
+    if(dt>5){var g=total()*Math.min(dt,OFF_CAP)*OFF_EFF;S.pts+=g;note("백그라운드에 있던 동안 호감도 +"+fmt(g)+" (효율 "+OFF_EFF*100+"%)")}
+    else S.pts+=total()*dt;
+  }
+  draw();status();
+},100);
+setInterval(function(){save(true)},AUTOSAVE);
+document.addEventListener("visibilitychange",function(){if(document.hidden)save(true)});
+window.addEventListener("pagehide",function(){save(true)});
+load();draw();status();
+</script>
+</body>
+</html>
