@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>호감도 인크리멘탈 프로토타입</title>
+<meta name="claude:search" content="캐릭터를 모집해 호감도를 자동으로 모으는 인크리멘탈(클리커) 게임 프로토타입입니다. 대화하기 버튼을 누르고 캐릭터와 업그레이드를 구매해 호감도를 키웁니다. 파스텔 톤의 카드형 화면이며 Cookie Clicker 같은 방치형 게임과 비슷합니다.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fdf6f8;--card:#fff;--text:#3a2a33;--sub:#8a7480;--accent:#e0577f;--line:#f0dbe3;--dis:#e9dfe3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1519;--card:#271d23;--text:#f3e6ec;--sub:#a38f99;--accent:#f06b93;--line:#3a2c34;--dis:#34292f}}
+:root[data-theme="dark"]{--bg:#1c1519;--card:#271d23;--text:#f3e6ec;--sub:#a38f99;--accent:#f06b93;--line:#3a2c34;--dis:#34292f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+.top{text-align:center;padding:8px 0 14px}
+.big{font-size:40px;font-weight:700;color:var(--accent)}
+.sub{color:var(--sub);font-size:14px}
+button{font:inherit;color:inherit;cursor:pointer}
+.talk{display:block;width:100%;padding:18px;margin:6px 0 18px;border:0;border-radius:16px;background:var(--accent);color:#fff;font-size:20px;font-weight:700}
+.talk:active{transform:scale(.98)}
+h2{font-size:15px;margin:18px 0 8px;color:var(--sub)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:12px;align-items:center}
+.av{flex:0 0 52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:var(--line)}
+.info{flex:1;min-width:0}
+.name{font-weight:700}
+.tag{font-size:12px;color:var(--accent);margin-left:6px}
+.btns{display:flex;gap:8px;margin-top:10px}
+.buy{flex:1;padding:9px 6px;border:1px solid var(--accent);border-radius:10px;background:transparent;font-size:13px}
+.buy:disabled{border-color:var(--dis);color:var(--sub);cursor:not-allowed}
+.buy:not(:disabled){background:var(--accent);color:#fff}
+.lock{font-size:12px;color:var(--sub);margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="sub">보유 호감도</div>
+    <div class="big" id="pts">0</div>
+    <div class="sub">초당 <span id="ps">0</span> · 클릭당 <span id="cp">1</span></div>
+  </div>
+  <button class="talk" id="talk">💬 대화하기</button>
+  <h2>대화 강화</h2>
+  <div class="card"><div class="row"><div class="info"><div class="name">말솜씨 <span class="tag" id="clvl"></span></div><div class="sub">클릭당 호감도 2배</div></div></div>
+    <div class="btns"><button class="buy" id="cbuy"></button></div></div>
+  <h2>캐릭터</h2>
+  <div id="list"></div>
+</div>
+<script>
+var CH=[{n:"미나",e:"🌸",b:15,r:1},{n:"세라",e:"🌙",b:100,r:8},{n:"하루",e:"☀️",b:1100,r:47},{n:"유키",e:"❄️",b:12000,r:260},{n:"리아",e:"🔥",b:130000,r:1400}];
+var STAGES=[[50,"특별"],[25,"호감"],[10,"친근"],[1,"만남"]];
+var MAXT=5,G=1.15;
+var S={pts:0,clk:0,own:CH.map(function(){return 0}),tier:CH.map(function(){return 0})};
+function fmt(n){if(n<1000)return n<10&&n%1?n.toFixed(1):Math.floor(n).toString();var u=["K","M","B","T","Qa"],i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++}return n.toFixed(n<10?2:1)+u[i]}
+function cost(i){return Math.ceil(CH[i].b*Math.pow(G,S.own[i]))}
+function ucost(i){return CH[i].b*10*Math.pow(4,S.tier[i])}
+function need(i){return 5*(S.tier[i]+1)}
+function rate(i){return CH[i].r*S.own[i]*Math.pow(2,S.tier[i])}
+function total(){var t=0;for(var i=0;i<CH.length;i++)t+=rate(i);return t}
+function click(){return Math.pow(2,S.clk)}
+function ccost(){return 50*Math.pow(5,S.clk)}
+function stage(o){for(var k=0;k<STAGES.length;k++)if(o>=STAGES[k][0])return STAGES[k][1];return "미만남"}
+function nextLock(o){for(var k=STAGES.length-1;k>=0;k--)if(o<STAGES[k][0])return STAGES[k][0];return null}
+var list=document.getElementById("list"),els=[];
+CH.forEach(function(c,i){
+  var d=document.createElement("div");d.className="card";
+  d.innerHTML='<div class="row"><div class="av">'+c.e+'</div><div class="info"><div class="name">'+c.n+'<span class="tag"></span></div><div class="sub"></div><div class="lock"></div></div></div><div class="btns"><button class="buy b1"></button><button class="buy b2"></button></div>';
+  list.appendChild(d);
+  var q=function(s){return d.querySelector(s)};
+  q(".b1").onclick=function(){var p=cost(i);if(S.pts>=p){S.pts-=p;S.own[i]++;draw()}};
+  q(".b2").onclick=function(){var p=ucost(i);if(S.tier[i]<MAXT&&S.own[i]>=need(i)&&S.pts>=p){S.pts-=p;S.tier[i]++;draw()}};
+  els.push({tag:q(".tag"),sub:q(".sub"),lock:q(".lock"),b1:q(".b1"),b2:q(".b2")});
+});
+document.getElementById("talk").onclick=function(){S.pts+=click();draw()};
+document.getElementById("cbuy").onclick=function(){var p=ccost();if(S.pts>=p){S.pts-=p;S.clk++;draw()}};
+function draw(){
+  document.getElementById("pts").textContent=fmt(S.pts);
+  document.getElementById("ps").textContent=fmt(total());
+  document.getElementById("cp").textContent=fmt(click());
+  document.getElementById("clvl").textContent="Lv."+S.clk;
+  var cb=document.getElementById("cbuy");cb.textContent="강화 · "+fmt(ccost());cb.disabled=S.pts<ccost();
+  CH.forEach(function(c,i){
+    var e=els[i],o=S.own[i];
+    e.tag.textContent=o?stage(o):"";
+    e.sub.textContent="보유 "+o+" · 초당 "+fmt(rate(i));
+    var nl=nextLock(o);
+    e.lock.textContent=nl?"🔒 다음 이벤트 슬롯: 보유 "+nl+" 필요":"✨ 이벤트 슬롯 모두 해금";
+    e.b1.textContent="영입/동행 · "+fmt(cost(i));e.b1.disabled=S.pts<cost(i);
+    if(S.tier[i]>=MAXT){e.b2.textContent="선물 최대";e.b2.disabled=true}
+    else{var ok=o>=need(i);e.b2.textContent=ok?"선물 x2 · "+fmt(ucost(i)):"선물 (보유 "+need(i)+" 필요)";e.b2.disabled=!ok||S.pts<ucost(i)}
+  });
+}
+var last=Date.now();
+setInterval(function(){var n=Date.now(),dt=(n-last)/1000;last=n;S.pts+=total()*dt;draw()},100);
+draw();
+</script>
+</body>
+</html>
